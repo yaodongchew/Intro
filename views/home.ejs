@@ -1,0 +1,43 @@
+<%- include('partials/header') %>
+
+<section class="hero">
+  <div class="hero-content">
+    <p class="hero-greeting">Hello, I'm</p>
+    <h1 class="hero-name">Chew Yao Dong</h1>
+    <p class="hero-tagline">Full-Stack Developer | AI Enthusiast | Cloud Practitioner</p>
+    <p class="hero-description">
+      I build things that work — from intelligent call-routing systems on AWS to full-stack clinical platforms.
+      With a Computer Science degree in AI and <%= experience %> of hands-on development experience,
+      I turn complex problems into clean, scalable solutions.
+    </p>
+    <div class="hero-cta">
+      <a href="/projects" class="btn btn-primary">View My Work</a>
+      <a href="/contact" class="btn btn-secondary">Get In Touch</a>
+    </div>
+  </div>
+</section>
+
+<section class="highlights">
+  <div class="container">
+    <h2 class="section-title">Quick Highlights</h2>
+    <div class="highlights-grid">
+      <div class="highlight-card">
+        <div class="highlight-icon">&#127891;</div>
+        <h3>Education</h3>
+        <p>B.Sc. Computer Science (AI)<br>University of Malaya, 2024</p>
+      </div>
+      <div class="highlight-card">
+        <div class="highlight-icon">&#128188;</div>
+        <h3>Experience</h3>
+        <p><%= experience %> in back-end &amp; full-stack development across fintech and healthtech</p>
+      </div>
+      <div class="highlight-card">
+        <div class="highlight-icon">&#127942;</div>
+        <h3>Certifications</h3>
+        <p>AWS Certified Cloud Practitioner<br>SQL (TestDome &amp; HackerRank)</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<%- include('partials/footer') %>
