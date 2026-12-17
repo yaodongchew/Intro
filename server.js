@@ -1,6 +1,5 @@
 const express = require('express');
 const path = require('path');
-const nodemailer = require('nodemailer');
 const multer = require('multer');
 require('dotenv').config();
 
@@ -30,15 +29,6 @@ app.use(express.json());
 
 // Static files
 app.use(express.static(path.join(__dirname, 'public')));
-
-// Email transporter
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS
-  }
-});
 
 // Dynamic experience calculation (first role: Feb 2024)
 function getExperience() {
@@ -81,10 +71,10 @@ app.get('/contact', (req, res) => {
 app.post('/contact', upload.single('attachment'), async (req, res) => {
   const { name, email, subject, message } = req.body;
 
-  const mailOptions = {
-    from: process.env.EMAIL_USER,
-    to: process.env.EMAIL_USER,
-    replyTo: email,
+  const payload = {
+    from: 'Portfolio Contact <onboarding@resend.dev>',
+    to: [process.env.EMAIL_USER],
+    reply_to: email,
     subject: `Portfolio Contact: ${subject || 'No Subject'}`,
     html: `
       <h3>New message from your portfolio site</h3>
@@ -96,12 +86,25 @@ app.post('/contact', upload.single('attachment'), async (req, res) => {
       ${req.file ? `<p><strong>Attachment:</strong> ${req.file.originalname}</p>` : ''}
     `,
     attachments: req.file
-      ? [{ filename: req.file.originalname, content: req.file.buffer }]
+      ? [{ filename: req.file.originalname, content: req.file.buffer.toString('base64') }]
       : []
   };
 
   try {
-    await transporter.sendMail(mailOptions);
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.message || `Resend API error ${response.status}`);
+    }
+
     res.render('contact', { title: 'Contact', currentPage: 'contact', message: 'success' });
   } catch (err) {
     console.error('Email send failed:', err.message);
