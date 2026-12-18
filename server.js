@@ -6,6 +6,27 @@ require('dotenv').config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Behind Render's reverse proxy, trust the first hop so req.ip is the real client
+app.set('trust proxy', 1);
+
+// Simple in-memory per-IP rate limit: max 5 contact submissions per hour.
+// NOTE: resets on restart/sleep (Render free tier), which is fine as best-effort abuse control.
+const rateBuckets = new Map();
+const RATE_WINDOW_MS = 60 * 60 * 1000;
+const RATE_MAX_PER_HOUR = 5;
+
+// Escape untrusted form values before interpolating them into the email HTML body,
+// so a visitor cannot inject markup/scripts into the message you receive.
+function escapeHtml(value) {
+  if (value === undefined || value === null) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // File upload config: accept PDF only, max 5MB, stored in memory
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -70,6 +91,37 @@ app.get('/contact', (req, res) => {
 
 app.post('/contact', upload.single('attachment'), async (req, res) => {
   const { name, email, subject, message } = req.body;
+  const render = (message_state) =>
+    res.render('contact', { title: 'Contact', currentPage: 'contact', message: message_state });
+
+  // 1) Honeypot: the hidden 'company' field is invisible to humans but auto-filled
+  //    by naive bots. If it has any value, silently fake success and never send email,
+  //    so the bot gets no signal that it was caught.
+  const honeypot = req.body.company;
+  if (honeypot && String(honeypot).trim() !== '') {
+    return render('success');
+  }
+
+  // 2) Per-IP rate limit: max RATE_MAX_PER_HOUR submissions per rolling hour.
+  const ip = req.ip || 'unknown';
+  const now = Date.now();
+  const hits = (rateBuckets.get(ip) || []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (hits.length >= RATE_MAX_PER_HOUR) {
+    console.warn(`Contact rate limit exceeded for ${ip}`);
+    return render('error');
+  }
+  hits.push(now);
+  rateBuckets.set(ip, hits);
+
+  // 3) PDF magic-bytes check: don't trust the browser-supplied MIME type alone.
+  //    A real PDF starts with the ASCII signature "%PDF-".
+  if (req.file) {
+    const head = req.file.buffer.slice(0, 5).toString('latin1');
+    if (head !== '%PDF-') {
+      console.warn(`Rejected non-PDF upload: ${req.file.originalname}`);
+      return render('error');
+    }
+  }
 
   const payload = {
     from: 'Portfolio Contact <onboarding@resend.dev>',
@@ -78,12 +130,12 @@ app.post('/contact', upload.single('attachment'), async (req, res) => {
     subject: `Portfolio Contact: ${subject || 'No Subject'}`,
     html: `
       <h3>New message from your portfolio site</h3>
-      <p><strong>Name:</strong> ${name}</p>
-      <p><strong>Email:</strong> ${email}</p>
-      <p><strong>Subject:</strong> ${subject || 'N/A'}</p>
+      <p><strong>Name:</strong> ${escapeHtml(name)}</p>
+      <p><strong>Email:</strong> ${escapeHtml(email)}</p>
+      <p><strong>Subject:</strong> ${escapeHtml(subject || 'N/A')}</p>
       <p><strong>Message:</strong></p>
-      <p>${message}</p>
-      ${req.file ? `<p><strong>Attachment:</strong> ${req.file.originalname}</p>` : ''}
+      <p>${escapeHtml(message)}</p>
+      ${req.file ? `<p><strong>Attachment:</strong> ${escapeHtml(req.file.originalname)}</p>` : ''}
     `,
     attachments: req.file
       ? [{ filename: req.file.originalname, content: req.file.buffer.toString('base64') }]
@@ -105,10 +157,10 @@ app.post('/contact', upload.single('attachment'), async (req, res) => {
       throw new Error(err.message || `Resend API error ${response.status}`);
     }
 
-    res.render('contact', { title: 'Contact', currentPage: 'contact', message: 'success' });
+    render('success');
   } catch (err) {
     console.error('Email send failed:', err.message);
-    res.render('contact', { title: 'Contact', currentPage: 'contact', message: 'error' });
+    render('error');
   }
 });
 

@@ -962,3 +962,17 @@ img {
     padding: 0 1.25rem;
   }
 }
+
+/* --- Honeypot field (hidden from humans, filled by bots) ---
+   Kept in the DOM and moved off-screen rather than display:none,
+   because some bots skip display:none fields. */
+.hp-field {
+  position: absolute !important;
+  left: -9999px !important;
+  top: -9999px !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
